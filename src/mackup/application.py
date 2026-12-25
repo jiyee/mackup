@@ -176,8 +176,9 @@ class ApplicationProfile:
                         " Mackup folder.\nAre you sure that you want to"
                         " replace it? (use --force to skip this prompt)".format(file_type, mackup_filepath)
                     ):
-                        # If confirmed, delete the file in Mackup
                         utils.delete(mackup_filepath)
+                    else:
+                        continue
 
                 # Copy the file
                 try:

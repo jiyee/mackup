@@ -3,6 +3,7 @@ import os
 import shlex
 import tempfile
 import shutil
+from pathlib import Path
 from io import StringIO
 from unittest.mock import patch
 from mackup.main import main
@@ -124,6 +125,23 @@ class TestCLI(unittest.TestCase):
             backed_up_content = f.read()
 
         self.assertEqual(original_content, backed_up_content)
+
+    def test_optional_local_backup(self):
+        config = Path(self.config_path)
+        config.write_text(
+            config.read_text().replace("[storage]", "[storage]\nbackup_to_home = true")
+        )
+        local = Path(self.test_home, "Mackup", self.test_file_name)
+        primary = Path(self.mackup_folder, self.test_file_name)
+        self.run_cli("--dry-run", "backup", self.test_app_name)
+        self.assertFalse(local.parent.exists())
+        self.assertFalse(primary.parent.exists())
+        self.run_cli("backup", self.test_app_name)
+        self.assertEqual(local.read_bytes(), Path(self.test_file_path).read_bytes())
+        self.assertEqual(primary.read_bytes(), local.read_bytes())
+        local.write_text("local version")
+        self.run_cli("restore", self.test_app_name)
+        self.assertEqual(primary.read_bytes(), Path(self.test_file_path).read_bytes())
 
     def test_restore_copies_file_back(self):
         """Test that mackup restore successfully copies a file back from backup."""

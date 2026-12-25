@@ -133,6 +133,11 @@ engine = icloud
 directory = .config/mackup
 ```
 
+In this fork, set `backup_to_home = true` under `[storage]` to also write
+`mackup backup` to `~/Mackup`. Both destinations use the same application
+selection and overwrite prompts. Restore, diff, and link still use the primary
+storage only. The two backups run sequentially, not as one atomic operation.
+
 ### Switching Storage
 
 If you ever change your mind and switch storage solutions after Mackup is

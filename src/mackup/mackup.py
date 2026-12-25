@@ -10,9 +10,11 @@ import os
 import os.path
 import shutil
 import tempfile
-from typing import Optional, Set
+from pathlib import Path
+from typing import List, Optional, Set
 
 from . import utils
+from .constants import MACKUP_BACKUP_PATH
 from . import config
 from . import appsdb
 
@@ -55,6 +57,22 @@ class Mackup:
         """Check if the current env can be used to back up files."""
         self.check_for_usable_environment()
         self.create_mackup_home()
+
+    def backup_folders(self) -> List[str]:
+        if not self._config.backup_to_home:
+            return [self.mackup_folder]
+        primary = Path(self.mackup_folder).resolve()
+        local = Path.home() / MACKUP_BACKUP_PATH
+        resolved_local = local.resolve()
+        if primary == resolved_local:
+            return [self.mackup_folder]
+        if (
+            local.is_symlink()
+            or primary in resolved_local.parents
+            or resolved_local in primary.parents
+        ):
+            utils.error("The local Mackup copy requires a separate backup directory.")
+        return [self.mackup_folder, str(local)]
 
     def check_for_usable_restore_env(self) -> None:
         """Check if the current env can be used to restore files."""

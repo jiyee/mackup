@@ -191,7 +191,7 @@ def main() -> None:
 
     # mackup backup
     elif args["backup"]:
-        mckp.check_for_usable_backup_env()
+        mckp.check_for_usable_environment()
 
         applications = sorted(mckp.get_apps_to_backup())
 
@@ -199,13 +199,16 @@ def main() -> None:
         if args["<application>"]:
             applications = list(set(args["<application>"]) & set(applications))
 
-        # Backup each application
-        for app_name in applications:
-            app: ApplicationProfile = ApplicationProfile(
-                mckp, app_db.get_files(app_name), dry_run, verbose
-            )
-            printAppHeader(app_name)
-            app.copy_files_to_mackup_folder()
+        for folder in mckp.backup_folders():
+            mckp.mackup_folder = folder
+            if not dry_run:
+                mckp.create_mackup_home()
+            for app_name in applications:
+                app: ApplicationProfile = ApplicationProfile(
+                    mckp, app_db.get_files(app_name), dry_run, verbose
+                )
+                printAppHeader(app_name)
+                app.copy_files_to_mackup_folder()
 
     # mackup restore
     elif args["restore"]:

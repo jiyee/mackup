@@ -107,6 +107,10 @@ class Config:
         return str(os.path.join(self.path, self.directory))
 
     @property
+    def backup_to_home(self) -> bool:
+        return self._parser.getboolean("storage", "backup_to_home", fallback=False)
+
+    @property
     def apps_to_ignore(self) -> Set[str]:
         """
         Get the list of applications ignored in the config file.
