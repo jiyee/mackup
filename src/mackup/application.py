@@ -7,6 +7,9 @@ Mackup. Name, files, ...
 
 import os
 import subprocess
+from collections import Counter
+from pathlib import Path
+from .backup import mirror, skip_dangling_link
 from typing import Dict, List, Optional, Set, Tuple
 
 from .mackup import Mackup
@@ -115,19 +118,13 @@ class ApplicationProfile:
         """
         Backup the application config files to the Mackup folder.
 
-        Algorithm:
-            for config_file
-                if config_file exists and is a real file/folder
-                    if home/file is a symlink pointing to mackup/file
-                        skip (already backed up via link install)
-                    if exists mackup/file
-                        are you sure?
-                        if sure
-                            rm mackup/file
-                    cp home/file mackup/file
         """
+        self.backup_counts: Counter[str] = Counter()
         for filename in self.files:
             (home_filepath, mackup_filepath) = self.getFilepaths(filename)
+
+            if skip_dangling_link(Path(home_filepath), self.backup_counts):
+                continue
 
             # If config_file exists and is a real file/folder
             if (os.path.isfile(home_filepath) or os.path.isdir(home_filepath)):
@@ -171,19 +168,22 @@ class ApplicationProfile:
                     else:
                         raise ValueError("Unsupported file: {}".format(mackup_filepath))
                     # Ask the user if he really wants to replace it
-                    if utils.confirm(
+                    if not utils.confirm(
                         "A {} named {} already exists in the"
                         " Mackup folder.\nAre you sure that you want to"
                         " replace it? (use --force to skip this prompt)".format(file_type, mackup_filepath)
                     ):
-                        utils.delete(mackup_filepath)
-                    else:
                         continue
 
                 # Copy the file
                 try:
-                    utils.copy(home_filepath, mackup_filepath)
+                    target = Path(mackup_filepath)
+                    root = Path(self.mackup.mackup_folder).resolve()
+                    if not target.parent.resolve().is_relative_to(root):
+                        raise ValueError(f"Backup path escapes root: {target}")
+                    mirror(Path(home_filepath), target, self.backup_counts)
                 except PermissionError as e:
+                    self.backup_counts["failed"] += 1
                     print(f"Error: Unable to copy file from {home_filepath} to {mackup_filepath} due to permission issue: {e}")
 
     def copy_files_from_mackup_folder(self) -> None:

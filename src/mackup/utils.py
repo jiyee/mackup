@@ -10,7 +10,7 @@ import subprocess
 import sys
 import sqlite3
 import tempfile
-from typing import Dict, List, NoReturn, Optional, Sequence
+from typing import Callable, Dict, List, NoReturn, Optional, Sequence
 
 from . import constants
 
@@ -75,7 +75,12 @@ def delete(filepath: str) -> None:
         shutil.rmtree(filepath)
 
 
-def copy(src: str, dst: str) -> None:
+def copy(
+    src: str,
+    dst: str,
+    *,
+    ignore: Optional[Callable[[str, List[str]], List[str]]] = None,
+) -> None:
     """
     Copy a file or a folder (recursively) from src to dst.
 
@@ -109,7 +114,9 @@ def copy(src: str, dst: str) -> None:
 
     # We need to copy a whole folder
     elif os.path.isdir(src):
-        shutil.copytree(src, dst, dirs_exist_ok=True, copy_function=shutil.copy)
+        shutil.copytree(
+            src, dst, dirs_exist_ok=True, copy_function=shutil.copy, ignore=ignore
+        )
 
     # What the heck is this?
     else:

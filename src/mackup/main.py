@@ -11,6 +11,7 @@ Usage:
   mackup [options] backup [--] [<application> ...]
   mackup [options] restore [--] [<application> ...]
   mackup [options] diff [--status=<status>] [--] [<application> ...]
+  mackup [options] dedup [--apply]
   mackup [options] rclone
   mackup [options] link install
   mackup [options] link
@@ -28,6 +29,7 @@ Options:
   --all                     Run a command across all managed applications.
   --backup-root=<path>      Override the backup root used by `bcomp`.
   --status=<status>         Filter `diff` rows by status. Defaults to `different`.
+  --apply                   Remove verified duplicates after saving recovery copies.
   --version                 Show version.
 
 Modes of action:
@@ -38,6 +40,7 @@ Modes of action:
  - mackup restore: copy config files from the configured remote folder locally.
  - mackup diff: compare local config files with the configured remote folder.
    Defaults to rows with `different` status.
+ - mackup dedup: inspect numbered backup copies (read-only by default).
  - mackup rclone: run `rclone bisync ~/Mackup oss:mackup`.
  - mackup link install: moves local config files in remote folder, and links them.
  - mackup link: links local config files from the remote folder.
@@ -53,6 +56,10 @@ See https://github.com/lra/mackup/tree/master/doc for more information.
 
 import os
 import subprocess
+from collections import Counter
+from pathlib import Path
+from uuid import uuid4
+from .backup import backup_lock, dedup
 from docopt import docopt
 from .appsdb import ApplicationsDatabase
 from .application import ApplicationProfile
@@ -199,16 +206,27 @@ def main() -> None:
         if args["<application>"]:
             applications = list(set(args["<application>"]) & set(applications))
 
-        for folder in mckp.backup_folders():
-            mckp.mackup_folder = folder
-            if not dry_run:
-                mckp.create_mackup_home()
-            for app_name in applications:
-                app: ApplicationProfile = ApplicationProfile(
-                    mckp, app_db.get_files(app_name), dry_run, verbose
-                )
-                printAppHeader(app_name)
-                app.copy_files_to_mackup_folder()
+        with backup_lock():
+            for folder in mckp.backup_folders():
+                totals: Counter[str] = Counter()
+                mckp.mackup_folder = folder
+                if not dry_run:
+                    mckp.create_mackup_home()
+                for app_name in applications:
+                    app = ApplicationProfile(
+                        mckp, app_db.get_files(app_name), dry_run, verbose
+                    )
+                    printAppHeader(app_name)
+                    app.copy_files_to_mackup_folder()
+                    totals.update(app.backup_counts)
+                if not dry_run:
+                    print(f"{folder}: {dict(totals)}")
+
+    elif args.get("dedup"):
+        mckp.check_for_usable_environment()
+        recovery = Path.home() / ".mackup-recovery" / uuid4().hex
+        with backup_lock():
+            dedup(Path(mckp.mackup_folder), recovery, args["--apply"] and not dry_run)
 
     # mackup restore
     elif args["restore"]:
@@ -229,13 +247,13 @@ def main() -> None:
     elif args["diff"]:
         mckp.check_for_usable_environment()
 
-        app_names = sorted(mckp.get_apps_to_backup())
+        diff_apps = sorted(mckp.get_apps_to_backup())
         if args["<application>"]:
-            app_names = sorted(set(args["<application>"]) & set(app_names))
-        status_filter: Optional[str] = args.get("--status") or "different"
+            diff_apps = sorted(set(args["<application>"]) & set(diff_apps))
+        status_filter = args.get("--status") or "different"
 
-        rows: List[Dict[str, str]] = []
-        for app_name in app_names:
+        rows = []
+        for app_name in diff_apps:
             app = ApplicationProfile(mckp, app_db.get_files(app_name), dry_run, verbose)
             rows.extend(app.get_diff_rows(app_name))
 

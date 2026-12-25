@@ -72,7 +72,22 @@ You can find more detailed instructions in [INSTALL.md](INSTALL.md).
 
 `mackup backup`
 
-Back up your application files. Copy your local config files into the Mackup folder.
+Back up your application files incrementally to the configured folder and,
+when enabled, the local copy. Unchanged files retain their inode and modification
+time. Backup permissions remain private (0600 for files and 0700 for directories).
+Backup follows working symbolic links. It reports broken links and skips
+them, preserving any existing backup at the same path.
+Managed directories are mirrors. Files removed from a source directory are
+also removed from its backup on the next confirmed backup.
+
+`mackup dedup`
+
+Inspect numbered files such as `config 2.toml` in the configured backup.
+Review the report before running `mackup dedup --apply`. Only byte-identical
+regular files with an unnumbered original and no corresponding numbered path
+in your home directory are eligible. Cloud placeholders and symlinks are skipped.
+Removed copies are saved under `~/.mackup-recovery/<run-id>/` with relative paths
+preserved. Backup and cleanup share a per-user lock on this machine.
 
 `mackup restore`
 

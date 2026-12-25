@@ -95,6 +95,17 @@ class TestCLI(unittest.TestCase):
                 main()
                 return captured_output.getvalue()
 
+    def test_dedup_requires_explicit_apply(self):
+        self.run_cli("backup", self.test_app_name)
+        copy = Path(self.mackup_folder, ".testrc 2")
+        copy.write_bytes(Path(self.test_file_path).read_bytes())
+        self.assertIn("identical", self.run_cli("dedup"))
+        self.run_cli("--dry-run", "dedup", "--apply")
+        self.assertTrue(copy.exists())
+        self.run_cli("dedup", "--apply")
+        self.assertFalse(copy.exists())
+        self.assertTrue(Path(self.mackup_folder, ".testrc").exists())
+
     def test_backup_creates_mackup_folder(self):
         """Test that mackup backup creates the Mackup folder if it doesn't exist."""
         # Ensure Mackup folder doesn't exist
